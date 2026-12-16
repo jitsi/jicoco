@@ -21,17 +21,17 @@ Most modules use kotest (`kotest-runner-junit5-jvm`) with the default provider o
 - To test one module, run `mvn -pl <module> test` (for example `mvn -pl jicoco-mediajson test`).
 - Check for `BUILD SUCCESS`. Do not use the test count in the report. A failed test still fails the build.
 
-## Maven Central release profiles
+## Release profiles
 
 The root `pom.xml` puts the modules in two profiles. Both profiles are active by default.
 
-- `central-modules`: the release job publishes these modules to Maven Central. They must not depend on an artifact that is not on Central.
-- `noncentral-modules`: these modules are not published. This profile adds the Jitsi Maven repository on GitHub, which has the Jitsi fork of `smack-core` and other forks. `jicoco-mucclient` depends on the Jitsi `smack-core`, so it is only in this profile.
+- `central-modules`: these modules can be synced to Maven Central. They must not depend on an artifact that is not on Central.
+- `noncentral-modules`: these modules are never synced to Maven Central. This profile adds the Jitsi Maven repository on GitHub, which has the Jitsi fork of `smack-core` and other forks. `jicoco-mucclient` depends on the Jitsi `smack-core`, so it is only in this profile.
 
-The release job builds with `-Pcentral-modules,release,signing`, so it does not use the GitHub repository. The test job enables both profiles. Thus a central module with a GitHub-only dependency passes the tests and fails only at release.
+The release job publishes all modules to the Jitsi Maven repository on GitHub. It builds two times: first with `-Pcentral-modules,release,signing`, which does not use the GitHub repository, then with `-Pnoncentral-modules,release,signing`. The test job enables both profiles. Thus a central module with a GitHub-only dependency passes the tests and fails only at release.
 
 Before you add a module or a dependency to `central-modules`, examine the full dependency tree, including transitive dependencies. Look for any artifact that is only in the GitHub repository. For example, `jitsi-xmpp-extensions` is on Central, but its POM on Central pulls in the Jitsi fork of `smack-core`.
 
 ## Versioning
 
-On each push to `master`, the release job sets the version to the output of `git describe --match "v[0-9\.]*" --long --dirty --always` without the leading `v`, then deploys. The released version has the form `<major>.<minor>-<commits>-g<sha>`, the same scheme as other Jitsi Maven projects (for example the `jitsi-utils` dependency `1.0-153-gd5c0102`). Use this form when you update a jicoco version in a downstream `pom.xml`.
+On each push to `master`, the release job sets the version to the output of `git describe --match "v[0-9\.]*" --long --dirty --always` without the leading `v`, then deploys. The released version has the form `<major>.<minor>-<commits>-g<sha>`, the same scheme as other Jitsi Maven projects (for example the `jitsi-utils` dependency `1.0-162-gee542eb`). Use this form when you update a jicoco version in a downstream `pom.xml`.
