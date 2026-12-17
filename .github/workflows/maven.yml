@@ -12,6 +12,10 @@ on:
 env:
   # Java version to use for the release
   RELEASE_JAVA_VERSION: 17
+  # Do not sync releases to Maven Central. To put a release there, run the
+  # central-sync workflow of jitsi-maven-repository by hand, with only the
+  # folders of the central-modules (never jicoco-mucclient).
+  CENTRAL: 'false'
 
 jobs:
   test:
@@ -44,9 +48,11 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
   release:
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
@@ -59,26 +65,54 @@ jobs:
           distribution: temurin
           java-version: ${{ env.RELEASE_JAVA_VERSION }}
           cache: maven
-          server-id: ossrh
-          server-username: SONATYPE_USER
-          server-password: SONATYPE_PW
 
       - name: Set version
         run: |
           VERSION=`git describe --match "v[0-9\.]*" --long --dirty --always`
           mvn -B versions:set -DnewVersion=${VERSION:1} -DgenerateBackupPoms=false
 
-      - name: Release to Maven Central
+      # Two builds into one staging folder. The first has only the
+      # central-modules and not the Jitsi Maven repository, so it fails if a
+      # central module needs an artifact that is not on Maven Central. The
+      # second adds jicoco-mucclient. It gets jicoco-config from the local
+      # repository, where the first build installed it.
+      - name: Build and sign the release into a staging folder
         env:
-          SONATYPE_USER: ${{ secrets.SONATYPE_USER_2 }}
-          SONATYPE_PW: ${{ secrets.SONATYPE_PW_2 }}
+          GPG_KEY: ${{ secrets.GPG_KEY }}
+          GPG_PW: ${{ secrets.GPG_PW }}
         run: |
-          cat <(echo -e "${{ secrets.GPG_KEY }}") | gpg --batch --import
+          echo -e "$GPG_KEY" | gpg --batch --import
           gpg --list-secret-keys --keyid-format LONG
-          mvn \
-            --no-transfer-progress \
-            --batch-mode \
-            -Dgpg.passphrase="${{ secrets.GPG_PW }}" \
-            -Pcentral-modules,release,signing \
-            -DskipTests \
-            deploy
+          for PROFILES in central-modules noncentral-modules; do
+            mvn \
+              --no-transfer-progress \
+              --batch-mode \
+              -Dgpg.passphrase="$GPG_PW" \
+              -P$PROFILES,release,signing \
+              -DskipTests \
+              -DaltDeploymentRepository=staging::file://${{ runner.temp }}/staging \
+              deploy
+          done
+
+      # A sparse checkout of the action and its tools. A call by
+      # jitsi/jitsi-maven-repository/...@<sha> downloads the whole repository.
+      - name: Checkout the publish action
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          repository: jitsi/jitsi-maven-repository
+          ref: 45c5c7cb1402fdd5847d55a7e5da9ec1c03e6928
+          path: jitsi-maven-repository
+          filter: blob:none
+          sparse-checkout: |
+            /tools/
+            /.github/actions/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Publish to jitsi-maven-repository
+        uses: ./jitsi-maven-repository/.github/actions/publish
+        with:
+          staging-dir: ${{ runner.temp }}/staging
+          central: ${{ env.CENTRAL }}
+          client-id: ${{ vars.JMR_PUBLISH_CLIENT_ID }}
+          private-key: ${{ secrets.JMR_PUBLISH_PRIVATE_KEY }}
