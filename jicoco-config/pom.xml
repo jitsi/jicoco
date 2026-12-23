@@ -43,7 +43,7 @@
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>jitsi-metaconfig</artifactId>
-            <version>1.0-20-g7f6d217</version>
+            <version>1.0-21-g17e5b36</version>
         </dependency>
         <dependency>
             <groupId>com.typesafe</groupId>
