@@ -80,7 +80,7 @@
             <dependency>
                 <groupId>${project.groupId}</groupId>
                 <artifactId>jitsi-utils</artifactId>
-                <version>1.0-162-gee542eb</version>
+                <version>1.0-163-g5babc2c</version>
             </dependency>
             <dependency>
                 <groupId>org.jetbrains.kotlin</groupId>
